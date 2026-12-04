@@ -70,6 +70,8 @@ const body = `## SaladCloud
 - Auth resolves flag > environment > config file: SALAD_API_KEY, SALAD_ORGANIZATION, SALAD_PROJECT (unset, the project
   is "default", with a stderr warning; set it). Never print their values. ` +
 	"`saladcloud whoami`" + ` shows what resolved and where from.
+  ` + "`cg get/list/create/update`" + ` print a group's secret values; add` + "`--redact`" +
+	` when output goes to a log or chat.
 - Container groups live under ` + "`saladcloud container-groups`" + ` (alias ` + "`cg`" + `). A command's target is its
   one positional and its parents are flags (` + "`cg instances list -c <group>`" + `); ` + "`cg ssh <group>`" + `,
   ` + "`cg sftp <group>`" + ` and ` + "`cg logs <group>`" + ` take the instance as ` + "`--instance`" + `. ` +

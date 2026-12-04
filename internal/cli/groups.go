@@ -348,6 +348,7 @@ type groupsListOptions struct {
 	status   string
 	projects []string
 	watch    watchOptions
+	redact   redactOption
 }
 
 // addGroupsListCommand adds container-groups list to the tree.
@@ -375,6 +376,7 @@ the projects you want listed.`,
 			"list this project instead of the current one, repeatable (--projects a --projects b); "+
 				"adds a PROJECT column")
 	app.addWatchFlags(listCmd, &listOpts.watch)
+	addRedactFlag(listCmd, &listOpts.redact)
 	cg.AddCommand(listCmd)
 }
 
@@ -394,6 +396,7 @@ func (app *App) runGroupsList(cmd *cobra.Command, opts *groupsListOptions) error
 	if cerr != nil {
 		return cerr
 	}
+	opts.redact.apply(app)
 	return app.runMaybeWatch(cmd, opts.watch, func(ctx context.Context) *clierr.Error {
 		var items []shared.ContainerGroup
 		var lerr *clierr.Error
@@ -535,6 +538,7 @@ func (app *App) noteEmptyGroupList(opts *groupsListOptions, res *config.Resolved
 type groupsGetOptions struct {
 	writable bool
 	watch    watchOptions
+	redact   redactOption
 }
 
 // addGroupsGetCommand adds container-groups get to the tree.
@@ -570,6 +574,7 @@ group has scheduled scaling enabled.`,
 		BoolVar(&getOpts.writable, "writable", false,
 			"emit a JSON patch document for update -f (response-only and create-only fields removed)")
 	app.addWatchFlags(getCmd, &getOpts.watch)
+	addRedactFlag(getCmd, &getOpts.redact)
 	cg.AddCommand(getCmd)
 }
 
@@ -580,6 +585,10 @@ func (app *App) runGroupsGet(cmd *cobra.Command, opts *groupsGetOptions, name st
 	if watch && writable {
 		return clierr.New(clierr.CodeUsage, clierr.KindUsage, "--writable and --watch cannot be combined")
 	}
+	if writable && opts.redact.on {
+		// A redacted patch document written back would replace every secret with the marker.
+		return clierr.New(clierr.CodeUsage, clierr.KindUsage, "--writable and --redact cannot be combined")
+	}
 	client, _, cerr := app.NewClient(cmd)
 	if cerr != nil {
 		return cerr
@@ -587,6 +596,7 @@ func (app *App) runGroupsGet(cmd *cobra.Command, opts *groupsGetOptions, name st
 	if writable {
 		return app.emitWritableGroup(cmd, client, name)
 	}
+	opts.redact.apply(app)
 	return app.runMaybeWatch(cmd, opts.watch, func(ctx context.Context) *clierr.Error {
 		group, cerr := client.GetGroup(ctx, name)
 		if cerr != nil {
@@ -653,6 +663,7 @@ type groupsUpdateOptions struct {
 	flags        updateFlags
 	settle       settleOptions
 	ready        readyOptions
+	redact       redactOption
 }
 
 // addGroupsUpdateCommand adds container-groups update to the tree.
@@ -724,6 +735,7 @@ have stayed ready that long. --timeout then caps the whole wait (default 1h).`,
 	updateCmd.Flags().Lookup("timeout").Usage = "give up after this long (exit 1; the patch was already accepted); " +
 		"caps the settle, and with --wait-ready the whole wait (default 1h there)"
 	addReadyFlags(updateCmd, &updateOpts.ready)
+	addRedactFlag(updateCmd, &updateOpts.redact)
 	cg.AddCommand(updateCmd)
 }
 
@@ -764,6 +776,8 @@ func (app *App) runGroupsUpdate(cmd *cobra.Command, opts *groupsUpdateOptions, a
 		}
 		raw, intent = patch.wire, patch.intent
 	}
+	warnRedactedValues(app.errw(), raw)
+	opts.redact.apply(app)
 	settle := patchSettle{
 		wait: wait, timeout: timeout, doneMsg: "update settled", waitReady: opts.ready.wait,
 		deadline: time.Time{}, unsureHint: nil,

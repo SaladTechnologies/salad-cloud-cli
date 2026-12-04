@@ -261,3 +261,97 @@ func must[T any](v T, err error) func(*testing.T) T {
 		return v
 	}
 }
+
+// redactDoc has a secret in a map, a list of headers and a field, a null secret, and the same words outside any
+// secret.
+type redactDoc struct {
+	Env     map[string]*string `json:"environment_variables"`
+	Headers []redactHeader     `json:"headers"`
+	Token   string             `json:"token"`
+	Image   string             `json:"image"`
+	Absent  *string            `json:"absent,omitempty"`
+}
+
+type redactHeader struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// redactSecret is a stand-in for api.SecretField.
+func redactSecret(key, parent string) bool {
+	return key == "token" || parent == "environment_variables" || parent == "headers" && key != "name"
+}
+
+func newRedactDoc() redactDoc {
+	secret := "s3cret"
+	return redactDoc{
+		Env:     map[string]*string{"B": &secret, "A": nil},
+		Headers: []redactHeader{{Name: "Authorization", Value: "s3cret"}},
+		Token:   "s3cret",
+		Image:   "app",
+		Absent:  nil,
+	}
+}
+
+// redactPrinter is a Printer in mode under the test's redaction rule, and the buffer it renders into.
+func redactPrinter(t *testing.T, mode string) (*Printer, *bytes.Buffer) {
+	t.Helper()
+	p, buf := capture(t)
+	p.Redact(redactSecret, "MASK")
+	if err := p.SetMode(mode); err != nil {
+		t.Fatal(err)
+	}
+	return p, buf
+}
+
+// TestRedactJSON: a streamed json document carries the marker for every secret string, with the same keys in the
+// same order, and a null stays null.
+func TestRedactJSON(t *testing.T) {
+	t.Parallel()
+	p, buf := redactPrinter(t, "json")
+	if err := p.Stream(newRedactDoc(), ""); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"environment_variables":{"A":null,"B":"MASK"},"headers":[{"name":"Authorization","value":"MASK"}],` +
+		`"token":"MASK","image":"app","absent":null}`
+	if got := strings.TrimSpace(buf.String()); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// TestRedactYAML: an emitted yaml document is redacted the same way.
+func TestRedactYAML(t *testing.T) {
+	t.Parallel()
+	p, buf := redactPrinter(t, "yaml")
+	if err := p.Emit(newRedactDoc(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "s3cret") || strings.Count(buf.String(), "MASK") != 3 {
+		t.Errorf("yaml:\n%s", buf)
+	}
+}
+
+// TestRedactLeavesTheTable: the table is the command's own rendering; Redact does not touch it.
+func TestRedactLeavesTheTable(t *testing.T) {
+	t.Parallel()
+	p, buf := redactPrinter(t, "table")
+	if err := p.Emit(newRedactDoc(), func(w *Writer) { w.Println("token\tas the table writes it") }); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "MASK") {
+		t.Errorf("table:\n%s", buf)
+	}
+}
+
+// TestRedactNeverTouchesRequests: MarshalRequest encodes what the CLI sends, whatever a printer's rule.
+func TestRedactNeverTouchesRequests(t *testing.T) {
+	t.Parallel()
+	redactPrinter(t, "json")
+	b, err := MarshalRequest(newRedactDoc())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "MASK") || strings.Count(string(b), "s3cret") != 3 {
+		t.Errorf("request: %s", b)
+	}
+}

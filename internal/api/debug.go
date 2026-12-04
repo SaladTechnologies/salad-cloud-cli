@@ -220,6 +220,9 @@ func (d debugTransport) requestBodyForLog(req *http.Request) string {
 	return redactBody(b)
 }
 
+// Redacted is the marker --debug=body and --redact print in place of a credential's value.
+const Redacted = "REDACTED"
+
 // redactedHeaders carry credentials.
 func redactedHeaders() map[string]bool {
 	return map[string]bool{"Salad-Api-Key": true, "Authorization": true}
@@ -227,7 +230,7 @@ func redactedHeaders() map[string]bool {
 
 func redactHeader(name, value string) string {
 	if redactedHeaders()[http.CanonicalHeaderKey(name)] {
-		return "REDACTED"
+		return Redacted
 	}
 	return value
 }
@@ -258,8 +261,8 @@ var signedURL = regexp.MustCompile(`(https?://storage-api\.salad\.com/[^"\s?]*)\
 
 // redactText removes credentials from a URL or a body that is not JSON.
 func redactText(s string) string {
-	s = credentialField.ReplaceAllString(s, `"$1":"REDACTED"`)
-	return signedURL.ReplaceAllString(s, `$1?REDACTED`)
+	s = credentialField.ReplaceAllString(s, `"$1":"`+Redacted+`"`)
+	return signedURL.ReplaceAllString(s, `$1?`+Redacted)
 }
 
 // credentialKeys are the JSON fields whose string value is a credential.
@@ -285,7 +288,7 @@ func redactBody(body []byte) string {
 	}
 	var buf bytes.Buffer
 	writeRedacted(&buf, v, "", "")
-	return signedURL.ReplaceAllString(buf.String(), `$1?REDACTED`)
+	return signedURL.ReplaceAllString(buf.String(), `$1?`+Redacted)
 }
 
 // writeRedacted writes v as compact JSON with object keys sorted. key is the
@@ -299,7 +302,7 @@ func writeRedacted(buf *bytes.Buffer, v any, key, parent string) {
 		writeRedactedArray(buf, t, key)
 	case string:
 		if secretString(key, parent) {
-			buf.WriteString(`"REDACTED"`)
+			writeJSONString(buf, Redacted)
 			return
 		}
 		writeJSONString(buf, t)

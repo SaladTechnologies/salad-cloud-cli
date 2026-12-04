@@ -208,6 +208,9 @@ never as a side effect of other work.
   bodies credential fields (`secret_key`, `api_key`, registry and log-sink passwords and tokens), the value of every
   header in a headers list (log-sink and probe headers), and every environment variable's value; signed S4 URL query
   strings are redacted and a file upload's body is never shown.
+- **A group's own secrets print whole unless asked.** `cg get`, `list`, `create` and `update` print a group's secret
+  values as the API returns them. `--redact`, a flag on those four only (never a config key or variable), prints
+  `REDACTED` for each by `api.SecretField` in json and yaml, keys and nulls unchanged, and never touches a request.
 
 ## Validation table
 
@@ -224,6 +227,7 @@ each call site to its row; a generic rewrap (`"%v"`) is exempt.
 | `--interval` below 2s | 2 | the CLI's own minimum | message | `--interval must be at least` |
 | `--watch` outside table mode | 2 | flag combination | message | `--watch is table mode only` |
 | `--writable` with `--watch` | 2 | flag combination | message | `--writable and --watch cannot be combined` |
+| `--writable` with `--redact` | 2 | flag combination | message | `--writable and --redact cannot be combined` |
 | `--timeout` of zero or less | 2 | the CLI's own wait | message | `--timeout must be greater than zero` |
 | `--wait` with `--no-autostart` | 2 | flag combination | message | `--wait cannot be combined with --no-autostart` |
 | `update --wait-ready` with `--no-wait` | 2 | flag combination | message | `--wait-ready and --no-wait cannot be combined` |

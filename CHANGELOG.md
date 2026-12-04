@@ -6,6 +6,14 @@ may change, and every such change is listed here.
 
 ## [Unreleased]
 
+### Added
+
+- `--redact` on `container-groups get`, `list`, `create` and `update`: json and yaml output prints `REDACTED` in place
+  of environment variables, credentials and header values. Keys, names and `null` values are unchanged, and output
+  without the flag is unchanged. `get --writable --redact` is a usage error (exit 2).
+- `create` and `update` print a `warning:` when a secret field they send holds `REDACTED`, which usually means
+  `--redact` output was sent back; the value is still sent as written.
+
 ## [0.2.1] - 2026-11-18
 
 ### Fixed
