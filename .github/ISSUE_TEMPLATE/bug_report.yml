@@ -22,7 +22,9 @@ body:
     id: command
     attributes:
       label: What did you run?
-      description: The exact command, with any secrets removed. If you used `-f`, include the definition file too.
+      description: >-
+        The exact command, with any secrets removed. If you used `-f`, include the definition file too, with its secret
+        values (environment variables, credentials, header values) replaced.
       render: shell
     validations:
       required: true
@@ -32,7 +34,8 @@ body:
       label: What actually happened?
       description: >-
         Paste the output. If there was an error, re-running with `-o json` gives the single-line `{"error":{...}}`
-        document, which is the most useful form. Include the exit code if it matters.
+        document, which is the most useful form. For a container group's output, add `--redact` so its environment
+        values and credentials are hidden. Include the exit code if it matters.
     validations:
       required: true
   - type: textarea
