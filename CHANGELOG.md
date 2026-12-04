@@ -6,6 +6,8 @@ may change, and every such change is listed here.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
 ### Added
 
 - `--redact` on `container-groups get`, `list`, `create` and `update`: json and yaml output prints `REDACTED` in place
