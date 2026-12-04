@@ -632,6 +632,45 @@ API deviates from clean merge-patch behavior:
   [Scheduled scaling](#scheduled-scaling); the CLI prints a note when a
   write did this.
 
+### Previewing a change across many groups
+
+There is no `update --dry-run`: the API has no way to ask what a write
+would do, and only the platform decides what it keeps and what makes a new
+version. To see what a patch file would change on each group before you
+send it, apply it locally to each group's `get --writable` document and
+compare:
+
+```sh
+cat > preview.jq <<'EOF'
+.[0] as $g | .[1] as $p | $g * $p
+| if $p.container.environment_variables
+  then .container.environment_variables = $p.container.environment_variables
+  else . end
+| reduce ("liveness_probe", "readiness_probe", "startup_probe") as $k
+    (.; if $p | has($k) then .[$k] = $p[$k] else . end)
+EOF
+
+for g in app-a app-b app-c; do
+  saladcloud container-groups get "$g" --writable > "$g.json"
+  jq -S -s -f preview.jq "$g.json" patch.json > "$g.after.json"
+  echo "== $g"
+  diff -u <(jq -S . "$g.json") "$g.after.json"
+done
+```
+
+`*` merges the patch into the group the way the API does, except for the
+two parts the API replaces whole, which the filter copies over as the patch
+has them: `environment_variables` (see above) and each probe. A `null` in
+the patch shows as `null` rather than a removed key.
+
+The diff is the document you would send against the one each group has
+now; it is not a prediction of the platform. After the real `update`, the
+CLI still checks the result and warns about anything the platform did not
+apply. Which changes make a new version and restart the replicas is under
+[Updating with flags](#updating-with-flags). `--writable` documents hold
+the groups' real secret values, so keep them and the diff out of shared
+logs (`--redact` cannot be combined with `--writable`).
+
 ### Forward compatibility
 
 <!-- cspell:ignore enviroment -->
