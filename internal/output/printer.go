@@ -32,10 +32,23 @@ const escapeHeadroom = 16
 type Printer struct {
 	w    io.Writer
 	mode string
+	// secret and marker are --redact's rule: when secret is set, json and yaml documents carry marker in place of
+	// every string it reports as a credential. Only the commands that take --redact set it.
+	secret func(key, parent string) bool
+	marker string
 }
 
 // NewPrinter returns a Printer writing to w in table mode.
-func NewPrinter(w io.Writer) *Printer { return &Printer{w: w, mode: modeTable} }
+func NewPrinter(w io.Writer) *Printer {
+	return &Printer{w: w, mode: modeTable, secret: nil, marker: ""}
+}
+
+// Redact makes every later json or yaml document, emitted or streamed, carry marker in place of each string value
+// that secret reports as a credential, given the field it sits under and the field above that. Keys, nulls and the
+// table rendering are unchanged. It never touches what the CLI sends: [MarshalRequest] does not read it.
+func (p *Printer) Redact(secret func(key, parent string) bool, marker string) {
+	p.secret, p.marker = secret, marker
+}
 
 // Out is where p writes.
 func (p *Printer) Out() io.Writer { return p.w }
@@ -83,7 +96,7 @@ func (p *Printer) Emit(v any, table func(w *Writer)) error {
 func (p *Printer) Stream(v any, line string) error {
 	if p.mode == modeYAML {
 		// A YAML stream: one document per record, each opened with ---.
-		data, err := encodeFilled(v)
+		data, err := p.encode(v)
 		if err != nil {
 			return err
 		}
@@ -97,7 +110,7 @@ func (p *Printer) Stream(v any, line string) error {
 		return flush(p.w)
 	}
 	if p.mode == modeJSON {
-		data, err := encodeFilled(v)
+		data, err := p.encode(v)
 		if err != nil {
 			return err
 		}
@@ -112,9 +125,12 @@ func (p *Printer) Stream(v any, line string) error {
 	return flush(p.w)
 }
 
+// encode is encodeFilled under p's --redact rule.
+func (p *Printer) encode(v any) ([]byte, error) { return encodeFilledRedacted(v, p.secret, p.marker) }
+
 // emitYAML is Emit in yaml mode.
 func (p *Printer) emitYAML(v any) error {
-	data, err := encodeFilled(v)
+	data, err := p.encode(v)
 	if err != nil {
 		return err
 	}
@@ -130,7 +146,7 @@ func (p *Printer) emitYAML(v any) error {
 
 // emitJSON is Emit in json mode.
 func (p *Printer) emitJSON(v any) error {
-	data, err := encodeFilled(v)
+	data, err := p.encode(v)
 	if err != nil {
 		return err
 	}

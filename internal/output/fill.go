@@ -46,6 +46,20 @@ func encodeFilled(v any) ([]byte, error) {
 	return encode(v, fillAll)
 }
 
+// encodeFilledRedacted is encodeFilled with every string a secret reports as a credential replaced by marker, after
+// the fill and in the document's own key order; a nil secret redacts nothing. Only strings are replaced, so a null
+// stays null and the document's keys are the same as encodeFilled's.
+func encodeFilledRedacted(v any, secret func(key, parent string) bool, marker string) ([]byte, error) {
+	if secret == nil {
+		return encodeFilled(v)
+	}
+	doc, err := fillTree(v, fillAll)
+	if err != nil {
+		return nil, err
+	}
+	return Marshal(redactTree(doc, "", "", secret, marker))
+}
+
 // MarshalRequest encodes an SDK request value for the wire: [json.Marshal],
 // plus every set-but-empty slice or map that the SDK's omitempty tags drop.
 // An empty probe headers list is the case that needs it: the API rejects an
@@ -56,6 +70,16 @@ func MarshalRequest(v any) ([]byte, error) {
 }
 
 func encode(v any, mode fillMode) ([]byte, error) {
+	doc, err := fillTree(v, mode)
+	if err != nil {
+		return nil, err
+	}
+	return Marshal(doc)
+}
+
+// fillTree is v encoded and decoded into an ordered tree (objects as *object, numbers as [json.Number]), with the
+// absent keys mode says to add filled in.
+func fillTree(v any, mode fillMode) (any, error) {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return nil, fmt.Errorf("encoding the document: %w", err)
@@ -66,7 +90,28 @@ func encode(v any, mode fillMode) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Marshal(fillValue(doc, reflect.ValueOf(v), mode))
+	return fillValue(doc, reflect.ValueOf(v), mode), nil
+}
+
+// redactTree replaces, in place, every string in doc that secret reports as a credential with marker, and returns
+// doc. key is the field doc sits under and parent the field its enclosing value sits under; an array's elements sit
+// under the array's own field, as --debug=body reads them, so a header list's values are found by their parent.
+func redactTree(doc any, key, parent string, secret func(key, parent string) bool, marker string) any {
+	switch t := doc.(type) {
+	case *object:
+		for _, k := range t.keys {
+			t.vals[k] = redactTree(t.vals[k], k, key, secret, marker)
+		}
+	case []any:
+		for i := range t {
+			t[i] = redactTree(t[i], key, key, secret, marker)
+		}
+	case string:
+		if secret(key, parent) {
+			return marker
+		}
+	}
+	return doc
 }
 
 // object is a JSON object that keeps its key order, so the filled document

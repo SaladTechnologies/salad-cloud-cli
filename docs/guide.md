@@ -1167,6 +1167,51 @@ saladcloud container-groups get my-app --debug
 saladcloud container-groups update my-app --replicas 2 --debug=body 2> debug.log
 ```
 
+## Hiding secrets in output
+
+`container-groups get`, `list`, `create` and `update` print a group as the
+API returns it, secrets included: environment variable values, log-sink
+credentials (`api_token`, `api_key`, `ingestion_key`, `token`, `password`)
+and the value of every probe or log-sink header. That is what the portal
+shows too, and what `get -o json > backup` and `get --writable` need to be
+complete. Registry credentials are never returned, so they are never
+printed.
+
+Add `--redact` when the output goes somewhere it should not carry secrets,
+such as a CI log, a ticket or a chat. Each of those values becomes
+`REDACTED`, the same values `--debug=body` hides. Everything else stays: the
+names of variables and headers, hosts, the image, every key, and a `null`
+value. It applies to json and yaml; tables hide these values.
+
+```sh
+saladcloud container-groups get my-app --redact -o json
+```
+
+`--debug=body` and `--redact` control different outputs. `--debug=body`
+adds a dump of each HTTP request and response on stderr, meant to be pasted
+into an issue, and that dump always hides these values. `--redact` changes
+the command's own output on stdout, which shows them otherwise. To hide them
+in both, pass both. There is no config key or variable for `--redact`, so a
+script's output never changes because of a setting it cannot see.
+
+- `--redact` cannot be combined with `--writable` (exit 2): a patch
+  document is written back with `update -f`, and a redacted one would
+  replace each secret with `REDACTED`.
+- If you trim a `--redact` document with jq and send it to `update -f` or
+  `create -f`, or pass `-e NAME=REDACTED`, the CLI prints
+  `warning: sending <field> as "REDACTED", the marker --redact prints in
+  place of a secret; check that this is the value you want` and sends it:
+  the value really becomes `REDACTED`.
+- Not covered: words of the container command (keep secrets out of them),
+  credentials written into a log-sink host or path, job inputs and
+  outputs, and any command other than these four (`webhook-secret get`
+  prints its secret on purpose).
+
+The CLI spells hidden values three ways, each for its own place: a stored
+key is shown masked to its last four characters (`****...ABCD`); a write's
+`warning:` lines say `(set)`, `(changed)`, `(removed)` or `(hidden)` for a
+secret field; `--debug=body` and `--redact` print `REDACTED`.
+
 ## Coding agents
 
 `saladcloud changelog` prints the changelog embedded in the binary, so an agent that learned this CLI from older

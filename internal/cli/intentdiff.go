@@ -316,7 +316,7 @@ func redactNested(v any, key, parent string) any {
 		return out
 	case string:
 		if api.SecretField(key, parent) {
-			return "REDACTED"
+			return api.Redacted
 		}
 	}
 	return v

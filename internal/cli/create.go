@@ -548,6 +548,7 @@ type createOptions struct {
 	allowUnknown bool
 	flags        createFlags
 	wait         waitOptions
+	redact       redactOption
 }
 
 // addCreateOverrideFlags binds the flags that override the base request to o.
@@ -661,6 +662,8 @@ func (app *App) runCreate(cmd *cobra.Command, o *createOptions, base *createBase
 	if cerr != nil {
 		return cerr
 	}
+	warnRedactedValues(app.errw(), sent)
+	o.redact.apply(app)
 	group, cerr := c.CreateGroupRaw(cmd.Context(), sent)
 	if cerr != nil {
 		if cerr.MayHaveApplied() {
@@ -875,6 +878,7 @@ together, so it starts with the program: -- python app.py --port 8080, not
 	addCreateOverrideFlags(createCmd, &opts.flags)
 	addAllowUnknownFlag(createCmd, &opts.allowUnknown)
 	addWaitFlags(createCmd, "the group is running", &opts.wait)
+	addRedactFlag(createCmd, &opts.redact)
 	cg.AddCommand(createCmd)
 }
 

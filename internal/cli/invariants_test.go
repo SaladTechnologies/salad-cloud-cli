@@ -85,6 +85,13 @@ func errDocCases() []errDocCase {
 			},
 		},
 		{
+			name: "create with the redaction marker",
+			s: session{
+				args: []string{"cg", "create", "my-app", "--image", "x", "-e", "API_KEY=REDACTED"},
+				env:  keyEnv(),
+			},
+		},
+		{
 			name: "assumed project missing",
 			s:    session{args: []string{"cg", "list"}, env: with(keyEnv(), "SALAD_PROJECT", ""), api: noDefault},
 		},
