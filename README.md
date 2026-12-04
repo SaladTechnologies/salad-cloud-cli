@@ -177,8 +177,10 @@ way. The bug template asks for:
 
 **Never paste an API key.** The CLI never prints your API keys (`--debug=body` redacts them, and `webhook-secret get`
 prints only the webhook secret, by design), but check anything you copy from your shell, environment, or config file
-first. A transcription job's document (`inference jobs get -o json`) contains a working link to the file you uploaded,
-valid for 24 hours: remove its `input.url` before sharing it.
+first. A container group's output (`get`, `list`, `create`, `update`) holds its environment values and credentials:
+re-run it with `--redact` before pasting it, and remove secret values from a `-f` file. A transcription job's document
+(`inference jobs get -o json`) contains a working link to the file you uploaded, valid for 24 hours: remove its
+`input.url` before sharing it.
 
 - **API behavior that contradicts the [API reference](https://docs.salad.com/reference)** is worth an issue here too:
   include the command, the request and response (with `-o json`), and what you expected. We pass API problems on to the
